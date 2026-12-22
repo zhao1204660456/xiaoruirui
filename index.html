@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>给小睿睿</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --ink: #f8f0e5;
+      --muted: rgba(248, 240, 229, 0.66);
+      --warm: #ffd9a8;
+      --card: rgba(255, 255, 255, 0.075);
+      --line: rgba(255, 255, 255, 0.13);
+    }
+
+    html,
+    body {
+      min-height: 100%;
+    }
+
+    body {
+      font-family: "Songti SC", "STSong", "PingFang SC", serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 72% 18%, rgba(255, 220, 170, 0.12), transparent 24%),
+        radial-gradient(circle at 50% 100%, #1b2940 0%, #0c1422 48%, #070b12 100%);
+      overflow-x: hidden;
+      line-height: 1.9;
+    }
+
+    #sky {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      min-height: 100svh;
+      padding:
+        max(28px, env(safe-area-inset-top))
+        22px
+        max(38px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    .hero,
+    .paper,
+    .ending {
+      width: min(100%, 430px);
+      text-align: center;
+    }
+
+    .eyebrow {
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: clamp(46px, 14vw, 72px);
+      font-weight: 300;
+      letter-spacing: 0.16em;
+      text-indent: 0.16em;
+      margin-bottom: 14px;
+      text-shadow: 0 0 28px rgba(255, 217, 168, 0.22);
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(255, 217, 168, 0.36);
+      background: rgba(255, 217, 168, 0.09);
+      color: var(--warm);
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.25s ease, background 0.25s ease, opacity 0.8s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+      background: rgba(255, 217, 168, 0.16);
+    }
+
+    .paper {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 32px 25px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.24);
+    }
+
+    .line {
+      min-height: 1.9em;
+      margin-bottom: 4px;
+      font-size: 17px;
+      white-space: pre-wrap;
+    }
+
+    .line:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .caret {
+      display: inline-block;
+      width: 1px;
+      height: 1em;
+      margin-left: 2px;
+      vertical-align: -0.12em;
+      background: var(--warm);
+      animation: blink 0.9s ease infinite;
+    }
+
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .option {
+      padding: 9px 16px;
+      font-size: 14px;
+    }
+
+    .reply {
+      min-height: 28px;
+      margin-top: 18px;
+      color: var(--warm);
+      font-size: 15px;
+    }
+
+    .ending {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 1.4s ease, transform 1.4s ease;
+      padding-top: 4px;
+    }
+
+    .ending.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .ending p {
+      color: var(--ink);
+      font-size: 16px;
+    }
+
+    .sign {
+      margin-top: 18px;
+      color: var(--warm);
+      font-size: 14px;
+      letter-spacing: 0.08em;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .fade {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 1.2s ease, transform 1.2s ease;
+    }
+
+    .fade.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes blink {
+      0%, 45% { opacity: 1; }
+      46%, 100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .caret {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <section class="hero fade show">
+      <div class="eyebrow">2026 · 冬夜</div>
+      <h1>想你</h1>
+      <div class="sub">隔着一段路，也想把这一整个冬天的暖留给你。</div>
+    </section>
+
+    <button id="openBtn" type="button">我有话，只想说给你听</button>
+
+    <section id="paper" class="paper hidden" aria-live="polite">
+      <div id="letter"></div>
+
+      <div id="options" class="options hidden">
+        <button class="option" type="button" data-answer="那一口热的先记着，等我回去陪你。">想你了</button>
+        <button class="option" type="button" data-answer="等我回去，把没陪你的时间慢慢补上。">想快点见你</button>
+        <button class="option" type="button" data-answer="那我就隔着这段路，继续安安静静地想你。">心里全是你</button>
+      </div>
+
+      <div id="reply" class="reply" aria-live="polite"></div>
+    </section>
+
+    <section id="ending" class="ending">
+      <p>天冷了记得加件衣，早点睡；我在这边，心里全是你。</p>
+      <div class="sign">—— 惦记你的刚子</div>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("sky");
+    const ctx = canvas.getContext("2d");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let stars = [];
+    let motes = [];
+
+    function resize() {
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * ratio;
+      canvas.height = window.innerHeight * ratio;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+
+      const starCount = Math.min(55, Math.floor(window.innerWidth / 8));
+      stars = Array.from({ length: starCount }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height * 0.72,
+        r: (Math.random() * 1.1 + 0.35) * ratio,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.018 + 0.006
+      }));
+
+      const moteCount = Math.min(18, Math.floor(window.innerWidth / 22));
+      motes = Array.from({ length: moteCount }, () => ({
+        x: Math.random() * canvas.width,
+        y: canvas.height + Math.random() * canvas.height,
+        r: (Math.random() * 1.8 + 1) * ratio,
+        speed: (Math.random() * 0.22 + 0.1) * ratio,
+        drift: Math.random() * 0.18 - 0.09,
+        alpha: Math.random() * 0.28 + 0.12
+      }));
+    }
+
+    function drawSky(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      stars.forEach((star) => {
+        const twinkle = 0.45 + Math.sin(time * star.speed + star.phase) * 0.35;
+        ctx.fillStyle = `rgba(255,245,220,${twinkle})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      motes.forEach((mote) => {
+        mote.y -= mote.speed;
+        mote.x += mote.drift;
+
+        if (mote.y < -10) {
+          mote.y = canvas.height + 10;
+          mote.x = Math.random() * canvas.width;
+        }
+
+        ctx.fillStyle = `rgba(255,217,168,${mote.alpha})`;
+        ctx.beginPath();
+        ctx.arc(mote.x, mote.y, mote.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      requestAnimationFrame(drawSky);
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(drawSky);
+
+    const openBtn = document.getElementById("openBtn");
+    const paper = document.getElementById("paper");
+    const letter = document.getElementById("letter");
+    const options = document.getElementById("options");
+    const reply = document.getElementById("reply");
+    const ending = document.getElementById("ending");
+    const letterLines = [
+      "小睿睿：",
+      "这边入了冬，夜里总会想起你。",
+      "有时候只是路过一家亮着灯的小店，",
+      "就会想起你喜欢的那一口热的。",
+      "隔着一段路，不能马上陪在你身边，",
+      "但我一直把你放在心上。",
+      "等回去以后，我们再慢慢把想念补回来。",
+      "—— 刚子"
+    ];
+
+    const pause = (duration) => new Promise((resolve) => window.setTimeout(resolve, duration));
+
+    async function writeLetter() {
+      const speed = reducedMotion ? 0 : 58;
+
+      for (const text of letterLines) {
+        const line = document.createElement("div");
+        line.className = "line";
+        const content = document.createTextNode("");
+        const caret = document.createElement("span");
+        caret.className = "caret";
+        caret.setAttribute("aria-hidden", "true");
+        line.append(content, caret);
+        letter.append(line);
+
+        for (const character of Array.from(text)) {
+          content.textContent += character;
+          if (speed) await pause(speed);
+        }
+
+        caret.remove();
+        await pause(speed ? 220 : 0);
+      }
+
+      options.classList.remove("hidden");
+    }
+
+    openBtn.addEventListener("click", () => {
+      openBtn.disabled = true;
+      openBtn.classList.add("fade");
+      window.setTimeout(() => openBtn.classList.add("hidden"), 800);
+      paper.classList.remove("hidden");
+      writeLetter();
+    }, { once: true });
+
+    options.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-answer]");
+      if (!button) return;
+
+      reply.textContent = button.dataset.answer;
+      ending.classList.add("show");
+    });
+  </script>
+</body>
+</html>
