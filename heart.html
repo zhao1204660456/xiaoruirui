@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>持续汇聚粒子爱心</title>
+
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #02030a;
+    display: grid;
+    place-items: center;
+  }
+
+  .stage {
+    position: relative;
+    width: min(100vw, calc(100vh * 9 / 16));
+    height: min(100vh, calc(100vw * 16 / 9));
+    background:
+      radial-gradient(circle at 50% 45%, rgba(236, 72, 153, 0.08), transparent 42%),
+      #02030a;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+
+<body>
+  <div class="stage">
+    <canvas id="heartCanvas"></canvas>
+  </div>
+
+  <script>
+    const CONFIG = {
+      heartCount: 42000,
+
+      heartScale: 145,
+      particleSize: 0.72,
+      glowScale: 4.4,
+
+      alphaMin: 0.38,
+      alphaMax: 0.78,
+      edgeBoost: 0.08,
+
+      maxThickness: 0.34,
+      thicknessPower: 1.55,
+      edgeThickness: 0.014,
+      thicknessRadius: 0.34,
+
+      rotationSpeed: 0.18,
+      cameraDistance: 3.4,
+
+      baseCount: 24000,
+      baseRadius: 1.42,
+      baseY: 1.38,
+
+      // 底座厚度继续减半：0.0175 -> 0.00875
+      baseThickness: 0.00875,
+
+      baseAlphaMin: 0.55,
+      baseAlphaMax: 0.95,
+      baseEdgeBoost: 0.14,
+
+      risePoolSize: 5200,
+      spawnInterval: 0.028,
+      spawnPerTick: 4,
+
+      riseDuration: 4.8,
+      holdDuration: 2.8,
+      fadeDuration: 2.2,
+
+      riseCurve: 0.72,
+      swirlStrength: 0.075,
+      driftStrength: 0.08,
+
+      riseSizeMin: 1.05,
+      riseSizeMax: 1.55,
+      riseAlphaMin: 0.88,
+      riseAlphaMax: 1.0,
+      riseGlowScale: 4.8,
+
+      heartColors: [
+        "#ffffff",
+        "#fff8fd",
+        "#ffe8f5",
+        "#ffd0e8",
+        "#ff9ccf",
+        "#ff5fa8"
+      ],
+
+      baseColors: [
+        "#ffffff",
+        "#fff8fd",
+        "#ffe8f5",
+        "#ffd0e8",
+        "#ff9ccf",
+        "#ff5fa8"
+      ],
+
+      maxDpr: 1.5,
+      spriteSize: 32
+    };
+
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const stage = document.querySelector(".stage");
+
+    let W = 0;
+    let H = 0;
+    let dpr = 1;
+
+    let heartParticles = [];
+    let baseParticles = [];
+    let risingParticles = [];
+    let sprites = new Map();
+
+    let lastTime = performance.now();
+    let spawnTimer = 0;
+    let angle = 0;
+
+    function randomHeartColor() {
+      const r = Math.random();
+
+      if (r < 0.34) return "#ffffff";
+      if (r < 0.58) return "#fff8fd";
+      if (r < 0.76) return "#ffe8f5";
+      if (r < 0.9) return "#ffd0e8";
+      if (r < 0.97) return "#ff9ccf";
+      return "#ff5fa8";
+    }
+
+    function randomBaseColor() {
+      const r = Math.random();
+
+      if (r < 0.34) return "#ffffff";
+      if (r < 0.58) return "#fff8fd";
+      if (r < 0.76) return "#ffe8f5";
+      if (r < 0.9) return "#ffd0e8";
+      if (r < 0.97) return "#ff9ccf";
+      return "#ff5fa8";
+    }
+
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return {
+        r: (n >> 16) & 255,
+        g: (n >> 8) & 255,
+        b: n & 255
+      };
+    }
+
+    function createSprite(color) {
+      const size = CONFIG.spriteSize;
+      const half = size / 2;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+
+      const g = c.getContext("2d");
+      const rgb = hexToRgb(color);
+
+      const gradient = g.createRadialGradient(
+        half,
+        half,
+        0,
+        half,
+        half,
+        half
+      );
+
+      gradient.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},0.98)`);
+      gradient.addColorStop(0.22, `rgba(${rgb.r},${rgb.g},${rgb.b},0.68)`);
+      gradient.addColorStop(0.58, `rgba(${rgb.r},${rgb.g},${rgb.b},0.18)`);
+      gradient.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+
+      g.fillStyle = gradient;
+      g.fillRect(0, 0, size, size);
+
+      return c;
+    }
+
+    function getSprite(color) {
+      if (!sprites.has(color)) {
+        sprites.set(color, createSprite(color));
+      }
+      return sprites.get(color);
+    }
+
+    function heartPoint(t) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+
+      const y =
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t);
+
+      return {
+        x: x / 17,
+        y: -y / 17
+      };
+    }
+
+    const boundary = [];
+    const SEGMENTS = 2048;
+
+    for (let i = 0; i < SEGMENTS; i++) {
+      const t = (i / SEGMENTS) * Math.PI * 2;
+      boundary.push(heartPoint(t));
+    }
+
+    function insideHeart(x, y) {
+      let inside = false;
+
+      for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+        const xi = boundary[i].x;
+        const yi = boundary[i].y;
+        const xj = boundary[j].x;
+        const yj = boundary[j].y;
+
+        const intersect =
+          ((yi > y) !== (yj > y)) &&
+          (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi);
+
+        if (intersect) inside = !inside;
+      }
+
+      return inside;
+    }
+
+    function sampleInside() {
+      let x = 0;
+      let y = 0;
+      let guard = 0;
+
+      do {
+        x = Math.random() * 2 - 1;
+        y = Math.random() * 2 - 1;
+        guard++;
+      } while (!insideHeart(x, y) && guard < 200000);
+
+      if (!insideHeart(x, y)) {
+        return { x: 0, y: -0.1 };
+      }
+
+      return { x, y };
+    }
+
+    function distanceToBoundary(x, y) {
+      let minDistance = Infinity;
+
+      for (let i = 0; i < boundary.length; i += 4) {
+        const dx = x - boundary[i].x;
+        const dy = y - boundary[i].y;
+        const d = dx * dx + dy * dy;
+
+        if (d < minDistance) minDistance = d;
+      }
+
+      return Math.sqrt(minDistance);
+    }
+
+    function edgeFactor(x, y) {
+      const d = distanceToBoundary(x, y);
+      return Math.max(0, 1 - d / 0.12);
+    }
+
+    function thicknessAt(x, y) {
+      const d = distanceToBoundary(x, y);
+
+      const normalized = Math.min(
+        1,
+        d / CONFIG.thicknessRadius
+      );
+
+      const smooth = Math.pow(
+        normalized,
+        CONFIG.thicknessPower
+      );
+
+      return CONFIG.edgeThickness +
+        CONFIG.maxThickness * smooth;
+    }
+
+    function buildHeart() {
+      heartParticles = [];
+
+      for (let i = 0; i < CONFIG.heartCount; i++) {
+        const p = sampleInside();
+        const edge = edgeFactor(p.x, p.y);
+        const thickness = thicknessAt(p.x, p.y);
+
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const z = side * thickness * Math.random();
+
+        const alpha =
+          CONFIG.alphaMin +
+          Math.random() * (CONFIG.alphaMax - CONFIG.alphaMin) +
+          edge * CONFIG.edgeBoost;
+
+        heartParticles.push({
+          x: p.x,
+          y: p.y,
+          z,
+
+          color: randomHeartColor(),
+
+          size:
+            CONFIG.particleSize *
+            (0.62 + Math.random() * 0.62),
+
+          alpha: Math.min(0.92, alpha),
+
+          twinkle: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function buildBase() {
+      baseParticles = [];
+
+      for (let i = 0; i < CONFIG.baseCount; i++) {
+        const radius =
+          CONFIG.baseRadius * Math.sqrt(Math.random());
+
+        const theta = Math.random() * Math.PI * 2;
+
+        const x = Math.cos(theta) * radius;
+        const z = Math.sin(theta) * radius;
+
+        const edge = radius / CONFIG.baseRadius;
+
+        const y =
+          CONFIG.baseY +
+          (Math.random() - 0.5) * CONFIG.baseThickness;
+
+        const alpha =
+          CONFIG.baseAlphaMin +
+          Math.random() * (CONFIG.baseAlphaMax - CONFIG.baseAlphaMin) +
+          edge * CONFIG.baseEdgeBoost;
+
+        baseParticles.push({
+          x,
+          y,
+          z,
+
+          color: randomBaseColor(),
+
+          size:
+            CONFIG.particleSize *
+            (0.62 + Math.random() * 0.62),
+
+          alpha: Math.min(1, alpha),
+
+          twinkle: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function createRisingParticle() {
+      const radius =
+        CONFIG.baseRadius * Math.sqrt(Math.random());
+
+      const theta = Math.random() * Math.PI * 2;
+
+      const startX = Math.cos(theta) * radius;
+      const startZ = Math.sin(theta) * radius;
+      const startY =
+        CONFIG.baseY +
+        (Math.random() - 0.5) * CONFIG.baseThickness;
+
+      const target = sampleInside();
+      const targetThickness = thicknessAt(target.x, target.y);
+      const targetSide = Math.random() < 0.5 ? 1 : -1;
+
+      return {
+        active: true,
+        age: 0,
+
+        startX,
+        startY,
+        startZ,
+
+        targetX: target.x,
+        targetY: target.y,
+        targetZ: targetSide * targetThickness * Math.random(),
+
+        color: randomBaseColor(),
+
+        size:
+          CONFIG.particleSize *
+          (CONFIG.riseSizeMin +
+            Math.random() *
+            (CONFIG.riseSizeMax - CONFIG.riseSizeMin)),
+
+        alpha:
+          CONFIG.riseAlphaMin +
+          Math.random() *
+          (CONFIG.riseAlphaMax - CONFIG.riseAlphaMin),
+
+        twinkle: Math.random() * Math.PI * 2,
+        phase: Math.random() * Math.PI * 2,
+
+        driftX: (Math.random() - 0.5) * CONFIG.driftStrength,
+        driftZ: (Math.random() - 0.5) * CONFIG.driftStrength
+      };
+    }
+
+    function buildRisingPool() {
+      risingParticles = [];
+
+      for (let i = 0; i < CONFIG.risePoolSize; i++) {
+        risingParticles.push({
+          active: false,
+          age: 0
+        });
+      }
+    }
+
+    function spawnRisingParticles(dt) {
+      spawnTimer += dt;
+
+      while (spawnTimer >= CONFIG.spawnInterval) {
+        spawnTimer -= CONFIG.spawnInterval;
+
+        let spawned = 0;
+
+        for (const p of risingParticles) {
+          if (spawned >= CONFIG.spawnPerTick) break;
+
+          if (!p.active) {
+            Object.assign(p, createRisingParticle());
+            spawned++;
+          }
+        }
+      }
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5
+        ? 4 * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function getRisingPosition(p) {
+      const riseRaw = clamp01(p.age / CONFIG.riseDuration);
+      const rise = easeInOutCubic(riseRaw);
+
+      const midX =
+        (p.startX + p.targetX) * 0.5 +
+        Math.sin(p.phase + riseRaw * Math.PI * 2) *
+        CONFIG.swirlStrength *
+        Math.sin(riseRaw * Math.PI);
+
+      const midY =
+        (p.startY + p.targetY) * 0.5 +
+        Math.sin(riseRaw * Math.PI) * 0.12;
+
+      const midZ =
+        (p.startZ + p.targetZ) * 0.5 +
+        Math.cos(p.phase + riseRaw * Math.PI * 2) *
+        CONFIG.swirlStrength *
+        Math.sin(riseRaw * Math.PI);
+
+      let x;
+      let y;
+      let z;
+
+      if (rise < 0.5) {
+        const t = rise * 2;
+        const k = Math.pow(t, CONFIG.riseCurve);
+
+        x = p.startX + (midX - p.startX) * k;
+        y = p.startY + (midY - p.startY) * k;
+        z = p.startZ + (midZ - p.startZ) * k;
+      } else {
+        const t = (rise - 0.5) * 2;
+        const k = Math.pow(t, CONFIG.riseCurve);
+
+        x = midX + (p.targetX - midX) * k;
+        y = midY + (p.targetY - midY) * k;
+        z = midZ + (p.targetZ - midZ) * k;
+      }
+
+      const settle = Math.max(0, p.age - CONFIG.riseDuration);
+      const floatAmount = Math.min(1, settle / 0.8);
+
+      x += Math.sin(settle * 1.4 + p.phase) * 0.008 * floatAmount;
+      y += Math.cos(settle * 1.2 + p.phase) * 0.008 * floatAmount;
+      z += Math.sin(settle * 1.1 + p.phase) * 0.008 * floatAmount;
+
+      return { x, y, z, riseRaw };
+    }
+
+    function updateRisingParticles(dt) {
+      for (const p of risingParticles) {
+        if (!p.active) continue;
+
+        p.age += dt;
+
+        const totalLife =
+          CONFIG.riseDuration +
+          CONFIG.holdDuration +
+          CONFIG.fadeDuration;
+
+        if (p.age >= totalLife) {
+          p.active = false;
+          p.age = 0;
+        }
+      }
+    }
+
+    function getRisingAlpha(p) {
+      const arrival = CONFIG.riseDuration;
+      const holdEnd = arrival + CONFIG.holdDuration;
+      const totalLife = holdEnd + CONFIG.fadeDuration;
+
+      let alpha = p.alpha;
+
+      if (p.age < 0.35) {
+        alpha *= p.age / 0.35;
+      }
+
+      if (p.age > holdEnd) {
+        const fade = clamp01(
+          (totalLife - p.age) / CONFIG.fadeDuration
+        );
+        alpha *= fade;
+      }
+
+      return alpha;
+    }
+
+    function projectParticle(p, cos, sin, scale, cx, cy, now, glowScale) {
+      const x1 = p.x * cos + p.z * sin;
+      const z1 = -p.x * sin + p.z * cos;
+
+      const perspective =
+        CONFIG.cameraDistance /
+        (CONFIG.cameraDistance + z1);
+
+      const screenX = cx + x1 * scale * perspective;
+      const screenY = cy + p.y * scale * perspective;
+
+      const depth = (z1 + 0.42) / 0.84;
+      const depthAlpha =
+        0.45 + Math.max(0, Math.min(1, depth)) * 0.55;
+
+      const twinkle =
+        0.92 + Math.sin(now * 0.0018 + p.twinkle) * 0.08;
+
+      const alpha =
+        p.alpha * depthAlpha * twinkle * perspective;
+
+      const drawSize =
+        p.size * glowScale * perspective;
+
+      return {
+        screenX,
+        screenY,
+        z: z1,
+        alpha,
+        drawSize,
+        color: p.color
+      };
+    }
+
+    function draw(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      angle += CONFIG.rotationSpeed * dt;
+
+      spawnRisingParticles(dt);
+      updateRisingParticles(dt);
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#02030a";
+      ctx.fillRect(0, 0, W, H);
+
+      const cx = W / 2;
+      const cy = H * 0.48;
+      const scale = Math.min(
+        CONFIG.heartScale,
+        W * 0.34
+      );
+
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+
+      const projected = [];
+
+      for (const p of baseParticles) {
+        projected.push(
+          projectParticle(
+            p,
+            cos,
+            sin,
+            scale,
+            cx,
+            cy,
+            now,
+            CONFIG.glowScale
+          )
+        );
+      }
+
+      for (const p of risingParticles) {
+        if (!p.active) continue;
+
+        const pos = getRisingPosition(p);
+        const alpha = getRisingAlpha(p);
+
+        projected.push(
+          projectParticle(
+            {
+              x: pos.x,
+              y: pos.y,
+              z: pos.z,
+              color: p.color,
+              size: p.size,
+              alpha,
+              twinkle: p.twinkle
+            },
+            cos,
+            sin,
+            scale,
+            cx,
+            cy,
+            now,
+            CONFIG.riseGlowScale
+          )
+        );
+      }
+
+      for (const p of heartParticles) {
+        projected.push(
+          projectParticle(
+            p,
+            cos,
+            sin,
+            scale,
+            cx,
+            cy,
+            now,
+            CONFIG.glowScale
+          )
+        );
+      }
+
+      projected.sort((a, b) => a.z - b.z);
+
+      ctx.globalCompositeOperation = "lighter";
+
+      for (const p of projected) {
+        const sprite = getSprite(p.color);
+
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+        ctx.drawImage(
+          sprite,
+          p.screenX - p.drawSize / 2,
+          p.screenY - p.drawSize / 2,
+          p.drawSize,
+          p.drawSize
+        );
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+
+      requestAnimationFrame(draw);
+    }
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+
+      W = rect.width;
+      H = rect.height;
+      dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      buildHeart();
+      buildBase();
+      buildRisingPool();
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
