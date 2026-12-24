@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>持续汇聚粒子爱心</title>
+<title>手机流畅版粒子爱心</title>
 
 <style>
   * {
@@ -47,14 +47,14 @@
 
   <script>
     const CONFIG = {
-      heartCount: 42000,
+      heartCount: 10000,
 
       heartScale: 145,
-      particleSize: 0.72,
-      glowScale: 4.4,
+      particleSize: 0.95,
+      glowScale: 5.2,
 
-      alphaMin: 0.38,
-      alphaMax: 0.78,
+      alphaMin: 0.45,
+      alphaMax: 0.85,
       edgeBoost: 0.08,
 
       maxThickness: 0.34,
@@ -65,20 +65,19 @@
       rotationSpeed: 0.18,
       cameraDistance: 3.4,
 
-      baseCount: 24000,
+      baseCount: 5000,
       baseRadius: 1.42,
       baseY: 1.38,
 
-      // 底座厚度继续减半：0.0175 -> 0.00875
       baseThickness: 0.00875,
 
-      baseAlphaMin: 0.55,
-      baseAlphaMax: 0.95,
+      baseAlphaMin: 0.65,
+      baseAlphaMax: 1.0,
       baseEdgeBoost: 0.14,
 
-      risePoolSize: 5200,
-      spawnInterval: 0.028,
-      spawnPerTick: 4,
+      risePoolSize: 800,
+      spawnInterval: 0.045,
+      spawnPerTick: 2,
 
       riseDuration: 4.8,
       holdDuration: 2.8,
@@ -88,11 +87,11 @@
       swirlStrength: 0.075,
       driftStrength: 0.08,
 
-      riseSizeMin: 1.05,
-      riseSizeMax: 1.55,
-      riseAlphaMin: 0.88,
+      riseSizeMin: 1.35,
+      riseSizeMax: 1.95,
+      riseAlphaMin: 0.95,
       riseAlphaMax: 1.0,
-      riseGlowScale: 4.8,
+      riseGlowScale: 5.8,
 
       heartColors: [
         "#ffffff",
@@ -113,7 +112,7 @@
       ],
 
       maxDpr: 1.5,
-      spriteSize: 32
+      spriteSize: 36
     };
 
     const canvas = document.getElementById("heartCanvas");
