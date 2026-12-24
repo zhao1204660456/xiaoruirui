@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我的小睿</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 20%, #2a1430 0%, #100716 45%, #050309 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="petalCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("petalCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const CONFIG = {
+      // 手机端建议 45～70；电脑端可以调到 90～120
+      petalCount: 65,
+
+      minSize: 7,
+      maxSize: 17,
+
+      minSpeed: 0.45,
+      maxSpeed: 1.35,
+
+      minSway: 0.25,
+      maxSway: 0.85,
+
+      minRotationSpeed: -0.018,
+      maxRotationSpeed: 0.018,
+
+      spawnInterval: 0.08,
+      maxDpr: 1.5
+    };
+
+    const colors = [
+      "#ffd7e8",
+      "#ffb8d4",
+      "#ff8fc0",
+      "#f7a8d8",
+      "#e9b8ff",
+      "#ffc2d1"
+    ];
+
+    let W = 0;
+    let H = 0;
+    let dpr = 1;
+
+    let petals = [];
+    let spawnTimer = 0;
+    let lastTime = performance.now();
+
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function random(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function createPetal(startFromTop = true) {
+      const size = random(CONFIG.minSize, CONFIG.maxSize);
+
+      return {
+        x: random(-40, W + 40),
+        y: startFromTop ? random(-H * 0.4, -30) : random(-30, H),
+
+        size,
+        speed: random(CONFIG.minSpeed, CONFIG.maxSpeed),
+        sway: random(CONFIG.minSway, CONFIG.maxSway),
+        swaySpeed: random(0.008, 0.022),
+        phase: random(0, Math.PI * 2),
+
+        rotation: random(0, Math.PI * 2),
+        rotationSpeed: random(
+          CONFIG.minRotationSpeed,
+          CONFIG.maxRotationSpeed
+        ),
+
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: random(0.55, 0.95),
+
+        // 花瓣长宽比例
+        widthScale: random(0.55, 0.82),
+
+        // 翻转效果
+        flip: random(0, Math.PI * 2),
+        flipSpeed: random(0.012, 0.035)
+      };
+    }
+
+    function initPetals() {
+      petals = [];
+
+      for (let i = 0; i < CONFIG.petalCount; i++) {
+        petals.push(createPetal(false));
+      }
+    }
+
+    function drawPetal(p) {
+      ctx.save();
+
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+
+      // 通过横向缩放模拟花瓣在空中翻转
+      const flipScale = Math.cos(p.flip);
+      ctx.scale(flipScale, 1);
+
+      ctx.globalAlpha = p.alpha;
+
+      const gradient = ctx.createLinearGradient(
+        0,
+        -p.size,
+        0,
+        p.size
+      );
+
+      gradient.addColorStop(0, "#fff3f8");
+      gradient.addColorStop(0.45, p.color);
+      gradient.addColorStop(1, "#d96aa5");
+
+      ctx.fillStyle = gradient;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+
+      ctx.beginPath();
+
+      // 花瓣主体：两端收尖，中间圆润
+      ctx.moveTo(0, -p.size);
+
+      ctx.bezierCurveTo(
+        p.size * p.widthScale,
+        -p.size * 0.65,
+        p.size * p.widthScale,
+        p.size * 0.55,
+        0,
+        p.size
+      );
+
+      ctx.bezierCurveTo(
+        -p.size * p.widthScale,
+        p.size * 0.55,
+        -p.size * p.widthScale,
+        -p.size * 0.65,
+        0,
+        -p.size
+      );
+
+      ctx.closePath();
+      ctx.fill();
+
+      // 中间浅色纹理
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = p.alpha * 0.35;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 0.8;
+
+      ctx.beginPath();
+      ctx.moveTo(0, -p.size * 0.72);
+      ctx.quadraticCurveTo(
+        p.size * 0.08,
+        0,
+        0,
+        p.size * 0.72
+      );
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function updatePetal(p, dt) {
+      p.phase += p.swaySpeed * dt * 60;
+      p.flip += p.flipSpeed * dt * 60;
+      p.rotation += p.rotationSpeed * dt * 60;
+
+      p.y += p.speed * dt * 60;
+      p.x += Math.sin(p.phase) * p.sway * dt * 60;
+
+      // 轻微横向漂移，避免全部只在原地摆动
+      p.x += Math.cos(p.phase * 0.6) * 0.12 * dt * 60;
+
+      if (p.y > H + p.size * 2 || p.x < -80 || p.x > W + 80) {
+        Object.assign(p, createPetal(true));
+      }
+    }
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // 持续补充新花瓣，让下落更自然
+      spawnTimer += dt;
+
+      if (spawnTimer >= CONFIG.spawnInterval) {
+        spawnTimer = 0;
+
+        if (petals.length < CONFIG.petalCount) {
+          petals.push(createPetal(true));
+        }
+      }
+
+      for (const p of petals) {
+        updatePetal(p, dt);
+        drawPetal(p);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    window.addEventListener("resize", resize);
+
+    resize();
+    initPetals();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
